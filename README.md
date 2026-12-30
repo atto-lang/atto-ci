@@ -15,10 +15,10 @@ Do not rename repositories, dependencies, commands or fixed interfaces merely
 to make their names match the public brand.
 
 
-Native companion to [oreslang-source.java](https://github.com/ores-truffle-oreslang/oreslang-source.java).
+The current Java backend is [atto-source.java](https://github.com/atto-lang/atto-source.java).
 Tracks [LLVM port issue #1](https://github.com/ores-truffle-oreslang/oreslang-source.llvm/issues/1).
 
-Please keep parity with oreslang-source.java in terms of features and capability. The same guest code that runs on graalvm should compile and execute with gcc/llvm.
+Please keep parity with atto-source.java in terms of features and capability. The same guest code that runs on graalvm should compile and execute with gcc/llvm.
 Do not use python for anything, use Rust instead of python to support the language.
 
 Notes on the compiler and runtime:
@@ -29,16 +29,16 @@ Notes on the compiler and runtime:
 * Strive for hard real time not just soft-real time by minimizing JIT (or having JIT switched off for certain paths) and moving towards full AOT.
 * Use data-oriented design and data oriented programming - be mindful of using AoS, SoA, AoSoA and SoAoS where possible.
 * Use 32 bit pointers instead of 64 bit pointers for allocation/heaps. Having separate heaps per actor helps with this. 32 bit pointers helps us save up to 50% on memory/RAM. The 32 bit pointers should be implemented so that it stays 32 bit even on Arm-64 machines, etc etc.
-* OresLang must be built around excellent tree-shaking so we can get final binary executables as small as possible and reduce startup overhead etc.
+* AttoLang must be built around excellent tree-shaking so we can get final binary executables as small as possible and reduce startup overhead etc.
 
 
 ## OresVM root host and tenant IsolateVM architecture
 
-**OresVM** is the root supervisor and tenant admission runtime; each **IsolateVM** is a tenant-owned execution domain containing many Oreslang actors. The OresIsolateContext is a temporary guest-call ABI view, not a separate VM. This distinction and the relevant V8 isolate/context, pointer-compression and security lessons are documented in [OresVM vs IsolateVM](docs/ORESVM_VS_ISOLATEVM.md).
+**OresVM** is the root supervisor and tenant admission runtime; each **IsolateVM** is a tenant-owned execution domain containing many AttoLang actors. The OresIsolateContext is a temporary guest-call ABI view, not a separate VM. This distinction and the relevant V8 isolate/context, pointer-compression and security lessons are documented in [OresVM vs IsolateVM](docs/ORESVM_VS_ISOLATEVM.md).
 
 The host uses a concrete, privately owned IsolateVM C++ class. There is also a narrow opt-in synchronous scalar .ores-to-LLVM isolate entry, but general guest source lowering, the actor scheduler and OS-process sandboxing remain outstanding. See [OresVM tenant-isolate substrate status](docs/ORESVM_TENANT_ISOLATES.md).
 
-**Parity commitment: LLVM and Java/GraalVM are first-class Oreslang backends with the same language and observable runtime semantics.** Full feature parity is a standing requirement for the compiler, type system, standard library, actors, supervision, ownership/borrowing, scheduling, async/await, I/O and error handling—not an optional stretch goal. Features added to either backend must be tracked against the other backend and covered by shared conformance tests. LLVM must not be treated as a permanently restricted dialect of Oreslang.
+**Parity commitment: LLVM and Java/GraalVM are first-class AttoLang backends with the same language and observable runtime semantics.** Full feature parity is a standing requirement for the compiler, type system, standard library, actors, supervision, ownership/borrowing, scheduling, async/await, I/O and error handling—not an optional stretch goal. Features added to either backend must be tracked against the other backend and covered by shared conformance tests. LLVM must not be treated as a permanently restricted dialect of AttoLang.
 
 **Current verification status (October 2026):** LLVM has a tested but incomplete native source-to-IR/AOT implementation. **Full end-to-end parity has not yet been verified.** The inventory below documents implementation gaps to close, not exceptions to the parity requirement. Unsupported source fails closed rather than silently compiling with different semantics.
 
@@ -50,7 +50,7 @@ reject them without producing IR. See [the native select parity contract](docs/S
 
 **Prioritize data-oriented design and data-oriented programming** throughout the
 LLVM compiler and native runtime. Design data representations around access
-patterns, locality and efficient processing, while preserving Oreslang semantics,
+patterns, locality and efficient processing, while preserving AttoLang semantics,
 ownership safety, full AOT compilation and zero tracing GC.
 
 Choose and evaluate layouts explicitly:
@@ -108,9 +108,9 @@ for every workload.
   quiescence fences. Both have CTest and sanitizers; general `.ores` objects
   are **not yet lowered into these allocators**.
 
-Oreslang `int` still lowers to `i64` for guest functions. For a
+AttoLang `int` still lowers to `i64` for guest functions. For a
 zero-argument `main()` (unqualified or `module.main`), native compilation
-emits a separate `i32 @main()` C/OS wrapper that calls the Oreslang
+emits a separate `i32 @main()` C/OS wrapper that calls the AttoLang
 entrypoint. An unqualified guest main gets an internal generated symbol;
 a module-qualified main retains its own exported guest symbol. Falling off a
 `main(): void` body returns status `0`. An integer `main()` must return
@@ -123,7 +123,7 @@ remain **provisional**, but default signed i64 add/subtract/multiply and unary
 negation now lower through LLVM checked-overflow intrinsics and trap on overflow;
 they no longer intentionally wrap. Native executable regression cases cover
 runtime and constant-source paths at O1/O2, including the signed minimum
-boundary. This is still a target trap ABI rather than the final typed Oreslang
+boundary. This is still a target trap ABI rather than the final typed AttoLang
 `ArithmeticOverflow` error contract, and it does not establish Math/BigInt/
 Decimal or floating-point parity. Cross-backend differential tests remain
 required before numeric parity is marked complete.
@@ -202,7 +202,7 @@ CLANG=clang scripts/compile-aot.sh tests/fixtures/forward-call-main.ores /tmp/or
 
 This driver emits verified IR, invokes Clang with `-O2`, and atomically publishes
 an executable. It needs the compiler and Clang only at build time; the output
-requires neither Java nor an Ores interpreter. A failed compile/link preserves
+requires neither Java nor an AttoLang interpreter. A failed compile/link preserves
 any existing output. No unsupported source falls back to interpretation.
 This is not a static-linking or cross-compilation guarantee, and it does not
 make Spin compile: public module object/method surfaces, channels and async HTTP
@@ -211,7 +211,7 @@ still require guest lowering and native runtime integration. See [the full-AOT t
 ## Native HTTP actor integration
 
 An experimental same-process HTTP adapter now dispatches every valid request
-through the native bounded mailbox to an LLVM-compiled scalar Oreslang actor.
+through the native bounded mailbox to an LLVM-compiled scalar AttoLang actor.
 It uses kqueue/epoll, actor-owned heaps, generation-fenced exchange ownership,
 keep-alive and a sustained benchmark. It does **not** compile the Spin framework
 or its async/OTel modules. See [build, ownership and limits](examples/native-http/README.md).
